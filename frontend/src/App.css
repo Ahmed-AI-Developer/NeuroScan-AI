@@ -1,0 +1,19 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #0f1117; color: #fff; font-family: sans-serif; }
+.app { max-width: 520px; margin: 60px auto; padding: 20px; text-align: center; }
+h1 { font-size: 2.2rem; margin-bottom: 6px; }
+.subtitle { color: #888; margin-bottom: 32px; }
+.upload-box { margin-bottom: 16px; }
+.upload-label { display: inline-block; padding: 12px 28px; background: #1e86ff; border-radius: 8px; cursor: pointer; font-size: 1rem; }
+.upload-label:hover { background: #0d6fdb; }
+.preview img { max-width: 100%; max-height: 280px; border-radius: 10px; margin: 16px 0; border: 2px solid #2a2a3a; }
+.predict-btn { width: 100%; padding: 14px; background: #1e86ff; color: #fff; border: none; border-radius: 8px; font-size: 1.1rem; cursor: pointer; margin-bottom: 16px; }
+.predict-btn:hover { background: #0d6fdb; }
+.predict-btn:disabled { background: #555; cursor: not-allowed; }
+.result-card { background: #1a1a2e; border: 1px solid #2a2a4a; border-radius: 12px; padding: 24px; margin-top: 16px; }
+.result-card h2 { color: #888; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+.pred-label { font-size: 2rem; font-weight: 700; color: #1e86ff; margin-bottom: 8px; }
+.pred-conf { color: #aaa; margin-bottom: 12px; }
+.conf-bar { background: #2a2a3a; border-radius: 99px; height: 8px; }
+.conf-fill { background: #1e86ff; height: 8px; border-radius: 99px; transition: width 0.5s ease; }
+.error { color: #ff4d4d; margin-top: 12px; }
