@@ -10,8 +10,8 @@ BATCH_SIZE = 32
 
 train_dir = "dataset/Training"
 
-# Data Augmentation
-datagen = ImageDataGenerator(
+# Separate training (augmented) and validation (unaugmented) generators
+train_datagen = ImageDataGenerator(
     rescale=1./255,
     validation_split=0.2,
     rotation_range=15,
@@ -19,20 +19,28 @@ datagen = ImageDataGenerator(
     horizontal_flip=True
 )
 
-train_data = datagen.flow_from_directory(
-    train_dir,
-    target_size=IMG_SIZE,
-    batch_size=BATCH_SIZE,
-    class_mode="categorical",
-    subset="training"
+val_datagen = ImageDataGenerator(
+    rescale=1./255,
+    validation_split=0.2
 )
 
-val_data = datagen.flow_from_directory(
+train_data = train_datagen.flow_from_directory(
     train_dir,
     target_size=IMG_SIZE,
     batch_size=BATCH_SIZE,
     class_mode="categorical",
-    subset="validation"
+    subset="training",
+    seed=42
+)
+
+val_data = val_datagen.flow_from_directory(
+    train_dir,
+    target_size=IMG_SIZE,
+    batch_size=BATCH_SIZE,
+    class_mode="categorical",
+    subset="validation",
+    shuffle=False,
+    seed=42
 )
 
 print("Classes:", train_data.class_indices)
