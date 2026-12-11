@@ -2,8 +2,6 @@
 
 A full-stack medical imaging web application that classifies brain MRI scans across **4 categories** (**Glioma**, **Meningioma**, **No Tumor**, and **Pituitary**) using a transfer-learned **MobileNetV2** model served via **FastAPI** and a responsive **React + Vite** frontend.
 
-🌐 **Live Web App:** [neuro-scan-ai-liart.vercel.app](https://neuro-scan-ai-liart.vercel.app/)
-
 ---
 
 ## Architecture & Workflow
