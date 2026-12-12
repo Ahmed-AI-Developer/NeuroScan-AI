@@ -1,13 +1,26 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import axios from "axios";
 import "./App.css";
-
-const DEFAULT_API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/[/]+$/, "");
-const API_STORAGE_KEY = "neuroscan_api_url";
+import { loadBrowserModel, predictInBrowser } from "./browserModel";
 
 function normalizeApiUrl(url) {
   return (url || "").trim().replace(/[/]+$/, "");
 }
+
+const IS_LOCALHOST =
+  typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname);
+// Only use a FastAPI server when one is explicitly configured. On the deployed site the trained
+// model runs fully in the browser, so no backend (and no localhost:8000) is required.
+const ENV_API_URL = normalizeApiUrl(import.meta.env.VITE_API_URL);
+const DEFAULT_API_URL = ENV_API_URL || (IS_LOCALHOST ? "http://localhost:8000" : "");
+const API_STORAGE_KEY = "neuroscan_api_url";
+
+const SAMPLE_SCANS = [
+  { label: "Glioma", file: "glioma.jpg" },
+  { label: "Meningioma", file: "meningioma.jpg" },
+  { label: "No Tumor", file: "no_tumor.jpg" },
+  { label: "Pituitary", file: "pituitary.jpg" },
+];
 
 // ─── Neural network canvas background ───────────────────────────────────────
 function NeuralCanvas() {
@@ -140,14 +153,26 @@ export default function App() {
   });
   const [apiInput, setApiInput] = useState(apiUrl);
   const [showApiConfig, setShowApiConfig] = useState(false);
-  const [apiStatus, setApiStatus] = useState("checking"); // checking | online | offline
+  const [apiStatus, setApiStatus] = useState(apiUrl ? "checking" : "disabled"); // disabled | checking | online | offline
+  const [modelStatus, setModelStatus] = useState("loading"); // loading | ready | error
+  const [engineNote, setEngineNote] = useState(null);
 
   const fileRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadBrowserModel()
+      .then(() => !cancelled && setModelStatus("ready"))
+      .catch(() => !cancelled && setModelStatus("error"));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const pingBackend = useCallback(async (targetUrl) => {
     const cleanUrl = normalizeApiUrl(targetUrl);
     if (!cleanUrl) {
-      setApiStatus("offline");
+      setApiStatus("disabled");
       return;
     }
     setApiStatus("checking");
@@ -180,7 +205,19 @@ export default function App() {
     setPreview(URL.createObjectURL(file));
     setResult(null);
     setError(null);
+    setEngineNote(null);
   }, []);
+
+  const loadSample = async (sample) => {
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}samples/${sample.file}`);
+      if (!res.ok) throw new Error("Sample not found");
+      const blob = await res.blob();
+      handleFile(new File([blob], `sample_${sample.file}`, { type: blob.type || "image/jpeg" }));
+    } catch {
+      setError("Could not load the sample scan. Please upload your own MRI image instead.");
+    }
+  };
 
   const handleDrop = (e) => {
     e.preventDefault();
@@ -212,25 +249,40 @@ export default function App() {
     setApiInput(DEFAULT_API_URL);
   };
 
+  const runBrowserPrediction = async () => {
+    const data = await predictInBrowser(image);
+    setModelStatus("ready");
+    return { ...data, engine: "browser" };
+  };
+
   const handlePredict = async () => {
     if (!image) return;
     setLoading(true);
     setError(null);
     setResult(null);
-    const formData = new FormData();
-    formData.append("file", image);
+    setEngineNote(null);
     try {
-      const res = await axios.post(`${apiUrl}/predict`, formData);
-      setResult(res.data);
-      setApiStatus("online");
-    } catch (err) {
-      const serverDetail = err?.response?.data?.detail;
-      if (serverDetail) {
-        setError(serverDetail);
-      } else {
-        setApiStatus("offline");
-        setError(`Backend offline at ${apiUrl}. Start FastAPI (uvicorn main:app --host 0.0.0.0 --port 8000) or configure a deployed API URL above.`);
+      if (apiUrl && apiStatus === "online") {
+        try {
+          const formData = new FormData();
+          formData.append("file", image);
+          const res = await axios.post(`${apiUrl}/predict`, formData, { timeout: 30000 });
+          setResult({ ...res.data, engine: "api" });
+          return;
+        } catch (err) {
+          const serverDetail = err?.response?.data?.detail;
+          if (serverDetail) {
+            setError(serverDetail);
+            return;
+          }
+          setApiStatus("offline");
+          setEngineNote("FastAPI server did not respond, so the scan was analyzed with the in-browser model.");
+        }
       }
+      setResult(await runBrowserPrediction());
+    } catch (err) {
+      setModelStatus((s) => (s === "ready" ? s : "error"));
+      setError(err?.message || "Analysis failed. Please try another image.");
     } finally {
       setLoading(false);
     }
@@ -240,10 +292,12 @@ export default function App() {
 
   const statusMeta =
     apiStatus === "online"
-      ? { color: "#06d6a0", text: "API ONLINE" }
-      : apiStatus === "checking"
-        ? { color: "#ffd166", text: "CHECKING API" }
-        : { color: "#ff4d6d", text: "BACKEND OFFLINE" };
+      ? { color: "#06d6a0", text: "API ONLINE · FASTAPI" }
+      : modelStatus === "ready"
+        ? { color: "#06d6a0", text: "MODEL READY · IN-BROWSER" }
+        : modelStatus === "loading"
+          ? { color: "#ffd166", text: "LOADING MODEL" }
+          : { color: "#ff4d6d", text: "MODEL UNAVAILABLE" };
 
   return (
     <>
@@ -281,7 +335,7 @@ export default function App() {
           <div className="header-controls">
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <div
-                className={apiStatus === "online" ? "blink" : ""}
+                className={apiStatus === "online" || modelStatus === "ready" ? "blink" : ""}
                 style={{
                   width: 8,
                   height: 8,
@@ -300,13 +354,13 @@ export default function App() {
               className="api-btn"
               onClick={() => setShowApiConfig((prev) => !prev)}
             >
-              {showApiConfig ? "Hide API Config" : "API URL"}
+              {showApiConfig ? "Hide FastAPI" : "⚙ FastAPI"}
             </button>
           </div>
         </header>
 
         {/* ── API URL Config / Offline Help Panel ── */}
-        {(showApiConfig || apiStatus === "offline") && (
+        {showApiConfig && (
           <div className="glass api-panel reveal">
             <div
               style={{
@@ -319,10 +373,10 @@ export default function App() {
               }}
             >
               <span style={{ fontSize: 11, color: "#00c8ff", letterSpacing: "2px", textTransform: "uppercase", fontFamily: "'DM Mono', monospace" }}>
-                Backend Endpoint
+                Optional FastAPI Backend
               </span>
               <span style={{ fontSize: 11, color: "#7788aa", fontFamily: "'DM Mono', monospace" }}>
-                Active: {apiUrl}
+                {apiUrl ? `Active: ${apiUrl}` : "Not configured · using in-browser model"}
               </span>
             </div>
 
@@ -338,7 +392,7 @@ export default function App() {
               <button type="submit" className="api-btn">
                 Save URL
               </button>
-              <button type="button" className="api-btn api-btn-secondary" onClick={() => pingBackend(apiUrl)}>
+              <button type="button" className="api-btn api-btn-secondary" onClick={() => pingBackend(apiUrl)} disabled={!apiUrl}>
                 Ping
               </button>
               <button type="button" className="api-btn api-btn-secondary" onClick={handleResetApiUrl}>
@@ -346,13 +400,15 @@ export default function App() {
               </button>
             </form>
 
-            {apiStatus === "offline" && (
-              <div style={{ marginTop: 10, fontSize: 11, color: "#ff99aa", fontFamily: "'DM Mono', monospace", lineHeight: 1.6 }}>
-                Backend unreachable at {apiUrl}. Run{" "}
-                <code style={{ color: "#00ffcc" }}>uvicorn main:app --host 0.0.0.0 --port 8000</code> inside{" "}
-                <code style={{ color: "#00ffcc" }}>backend/</code> or paste your deployed Render / Hugging Face URL above.
-              </div>
-            )}
+            <div style={{ marginTop: 10, fontSize: 11, color: "#7788aa", fontFamily: "'DM Mono', monospace", lineHeight: 1.6 }}>
+              {apiStatus === "online"
+                ? "Connected. Scans are sent to your FastAPI server."
+                : apiStatus === "checking"
+                  ? "Checking server..."
+                  : apiStatus === "offline"
+                    ? "Server not reachable, so scans run with the in-browser model instead. Start it with uvicorn main:app --port 8000 inside backend/."
+                    : "No server needed: the trained MobileNetV2 runs in your browser with TensorFlow.js. Add a FastAPI URL here only if you want server-side inference."}
+            </div>
           </div>
         )}
 
@@ -408,7 +464,7 @@ export default function App() {
             </span>
           </h1>
           <p style={{ fontSize: 16, color: "#7788bb", maxWidth: 520, margin: "0 auto", lineHeight: 1.7 }}>
-            Upload an MRI scan. Our MobileNetV2 model classifies glioma, meningioma, pituitary tumors, and healthy scans (82.1% accuracy, 0.82 macro F1).
+            Upload an MRI scan or try a sample. The trained MobileNetV2 model classifies glioma, meningioma, pituitary tumors, and healthy scans (82.1% accuracy, 0.82 macro F1) right in your browser, so your image never leaves your device.
           </p>
         </div>
 
@@ -486,6 +542,22 @@ export default function App() {
                   </div>
                 </>
               )}
+            </div>
+
+            <div className="sample-row">
+              <span className="sample-label">Try a test scan:</span>
+              {SAMPLE_SCANS.map((s) => (
+                <button
+                  key={s.file}
+                  type="button"
+                  className="sample-btn"
+                  style={{ "--sample-color": CLASS_META[s.label].color }}
+                  onClick={() => loadSample(s)}
+                  disabled={loading}
+                >
+                  {s.label}
+                </button>
+              ))}
             </div>
 
             <input
@@ -613,7 +685,7 @@ export default function App() {
                     <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>🧠</div>
                   </div>
                   <div style={{ fontSize: 12, color: "#00c8ff", fontFamily: "'DM Mono', monospace", letterSpacing: "2px" }}>SCANNING...</div>
-                  {["Loading weights", "Preprocessing RGB (224×224)", "Running inference"].map((t, i) => (
+                  {[modelStatus === "ready" ? "Weights loaded" : "Loading weights", "Preprocessing RGB (224×224)", "Running inference"].map((t, i) => (
                     <div key={i} style={{ fontSize: 11, color: "#667", fontFamily: "'DM Mono', monospace", animation: `blink ${1 + i * 0.3}s ease-in-out infinite` }}>
                       ✓ {t}
                     </div>
@@ -673,6 +745,11 @@ export default function App() {
                       />
                     </div>
                   </div>
+
+                  <div className="engine-tag">
+                    {result.engine === "api" ? "Inference: FastAPI server" : "Inference: in-browser TensorFlow.js (same trained weights)"}
+                  </div>
+                  {engineNote && <div className="engine-note">{engineNote}</div>}
 
                   {/* All class probability bars */}
                   <div className="scores-grid">
@@ -790,7 +867,7 @@ export default function App() {
             letterSpacing: "1px",
           }}
         >
-          NEUROSCAN AI · AHMED AWAN · 2026 · FOR EDUCATIONAL USE
+          NEUROSCAN AI · AHMED AWAN · 2026 · FOR EDUCATIONAL USE ONLY · NOT A MEDICAL DIAGNOSIS
         </div>
       </div>
     </>

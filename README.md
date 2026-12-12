@@ -1,6 +1,8 @@
 # NeuroScan AI — Brain Tumor MRI Classification
 
-A full-stack medical imaging web application that classifies brain MRI scans across **4 categories** (**Glioma**, **Meningioma**, **No Tumor**, and **Pituitary**) using a transfer-learned **MobileNetV2** model served via **FastAPI** and a responsive **React + Vite** frontend.
+🌐 **Live Web App:** [neuro-scan-ai-kappa.vercel.app](https://neuro-scan-ai-kappa.vercel.app/)
+
+A full-stack medical imaging web application that classifies brain MRI scans across **4 categories** (**Glioma**, **Meningioma**, **No Tumor**, and **Pituitary**) using a transfer-learned **MobileNetV2** model. The deployed React + Vite frontend runs the trained MobileNetV2 weights directly in the browser via **TensorFlow.js** (zero backend required, plus 4 one-click sample MRI scans), with optional **FastAPI** server-side inference.
 
 ---
 
@@ -8,16 +10,13 @@ A full-stack medical imaging web application that classifies brain MRI scans acr
 
 ```text
 React + Vite Frontend (frontend/src/App.jsx)
-   │  GET /health        -> Live backend status check
-   │  POST /predict      -> multipart/form-data MRI image (.jpg/.jpeg/.png/.webp)
+   ├── Default: In-Browser TensorFlow.js (frontend/src/browserModel.js)
+   │      RGB -> Resize (224x224) -> Normalize (/255.0) -> MobileNetV2 (frontend/public/model/)
+   └── Optional: FastAPI Backend (backend/main.py)
+          GET /health -> Live backend status check
+          POST /predict -> multipart/form-data MRI image -> backend/utils/predict.py
    ▼
-FastAPI Backend (backend/main.py)
-   │  Validates extension & size -> writes UUID temp file -> cleans up in finally
-   ▼
-Inference Pipeline (backend/utils/predict.py)
-   │  RGB conversion -> Resize (224x224) -> Normalize (/255.0) -> MobileNetV2 Keras Model
-   ▼
-JSON Response: { prediction, confidence, probabilities }
+Output: { prediction, confidence, probabilities } across 4 classes
 ```
 
 ---
@@ -90,15 +89,15 @@ npm install
 npm run dev
 ```
 
-#### Configuring the Backend API URL (`VITE_API_URL`)
+#### Configuring an Optional Backend API URL (`VITE_API_URL`)
 
-By default, the frontend connects to `http://localhost:8000`. To point it to a deployed backend:
+On deployed origins, the app runs the trained MobileNetV2 model in-browser with TensorFlow.js by default. To optionally route inference to a FastAPI server:
 
 - **Build-time env var:** Create `frontend/.env` (or set in Vercel Environment Variables):
   ```env
   VITE_API_URL=https://your-backend.onrender.com
   ```
-- **Runtime UI setting:** Click **API URL** in the top-right header of the web app to enter and save a custom backend URL (persisted in `localStorage`).
+- **Runtime UI setting:** Click **⚙ FastAPI** in the top-right header of the web app to enter and save a custom backend URL (persisted in `localStorage`).
 
 ### 3. Model Training (Optional)
 

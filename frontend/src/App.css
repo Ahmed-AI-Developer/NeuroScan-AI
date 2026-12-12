@@ -251,6 +251,53 @@ body::before {
   color: #99aacc;
 }
 
+.api-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.sample-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.sample-label {
+  font-size: 11px;
+  color: #7788aa;
+  font-family: 'DM Mono', monospace;
+  letter-spacing: 1px;
+  margin-right: 2px;
+}
+.sample-btn {
+  padding: 6px 12px;
+  border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--sample-color) 45%, transparent);
+  background: color-mix(in srgb, var(--sample-color) 10%, transparent);
+  color: var(--sample-color);
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.sample-btn:hover { background: color-mix(in srgb, var(--sample-color) 22%, transparent); }
+.sample-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.engine-tag {
+  font-size: 10px;
+  color: #7788aa;
+  font-family: 'DM Mono', monospace;
+  letter-spacing: 1px;
+  margin-bottom: 12px;
+  text-align: center;
+}
+.engine-note {
+  font-size: 11px;
+  color: #ffd166;
+  font-family: 'DM Mono', monospace;
+  margin-bottom: 12px;
+  text-align: center;
+  line-height: 1.5;
+}
+
 .result-bar { animation: bar-fill 1.2s cubic-bezier(.16, 1, .3, 1) both; }
 .float-anim { animation: float 4s ease-in-out infinite; }
 .blink { animation: blink 1.4s ease-in-out infinite; }
